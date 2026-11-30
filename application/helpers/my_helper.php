@@ -1125,11 +1125,14 @@
     function getLastSaleId() {
         $CI = & get_instance();
         $outlet_id = $CI->session->userdata('outlet_id');
-        $CI->db->select('*');
+        // Only the newest id is needed: read one id, not every sale of the outlet
+        // (the old SELECT * without LIMIT pulled ~37,000 rows on each POS load).
+        $CI->db->select('id');
         $CI->db->from('tbl_sales');
         $CI->db->where('outlet_id', $outlet_id);
         $CI->db->where('del_status', "Live");
-        $CI->db->order_by('id desc');
+        $CI->db->order_by('id', 'DESC');
+        $CI->db->limit(1);
         $last_row =   $CI->db->get()->row();
         return $last_row?$last_row->id:'';
     }
