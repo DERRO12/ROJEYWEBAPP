@@ -1,0 +1,42 @@
+# Rojey web copy: __NAME__ (__DOMAIN__)  - written by deploy/setup-site.sh
+# Listens only inside the VPS. The Cloudflare Tunnel public hostname
+# __DOMAIN__ points to http://localhost:__PORT__
+server {
+    listen 127.0.0.1:__PORT__;
+    server_name __DOMAIN__ localhost 127.0.0.1;
+
+    root __ROOT__/app;
+    index index.php;
+
+    client_max_body_size 50m;
+    access_log /var/log/nginx/rojeyweb-__NAME__.access.log;
+    error_log  /var/log/nginx/rojeyweb-__NAME__.error.log;
+
+    # Cloudflare ends HTTPS; tell PHP so links are https:// (no mixed content)
+    set $rojey_https "";
+    if ($http_x_forwarded_proto = "https") { set $rojey_https "on"; }
+
+    # never serve code, config, installers or dumps
+    location ~ /\.(?!well-known)        { deny all; }
+    location ~ ^/(application|system|deploy|install|vendor|Twilio)(/|$) { deny all; }
+    location ~* \.(sql|sql\.gz|log|sh|md|bak|ini)$ { deny all; }
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param HTTPS $rojey_https if_not_empty;
+        fastcgi_pass unix:__SOCK__;
+        fastcgi_read_timeout 300;
+    }
+
+    location ~* \.(css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|eot|otf|webp)$ {
+        expires 7d;
+        access_log off;
+        try_files $uri =404;
+    }
+}

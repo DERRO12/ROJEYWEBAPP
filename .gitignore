@@ -1,0 +1,16 @@
+# Server-only login file (lives next to the app folder, never in git)
+/db.php
+# database dumps and local notes with passwords
+*.sql
+*.sql.gz
+error.txt
+mysql.txt
+dbold.txt
+/op
+.DS_Store
+.claude/
+# runtime files written by PHP
+/application/logs/*.php
+/application/cache/*
+!/application/cache/index.html
+!/application/cache/index.php

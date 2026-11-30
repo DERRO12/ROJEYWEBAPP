@@ -1,0 +1,76 @@
+# Rojey web copies on the backup VPS
+
+Same iRestora website, hosted twice on the VPS (93.127.133.65), one copy per database:
+
+| Site name | Database       | Local port | Subdomain (Cloudflare)   |
+|-----------|----------------|------------|--------------------------|
+| `arua`    | `arua`         | 8090       | *(your arua subdomain)*  |
+| `pos`     | `rojey_backup` | 8091       | *(your pos subdomain)*   |
+
+Each copy lives in `/var/www/rojeyweb/<name>/app` (a git clone of this repo).
+Its database login is in `/var/www/rojeyweb/<name>/db.php`, which is **not** in git.
+nginx serves each copy only inside the VPS (127.0.0.1:port); the existing
+Cloudflare Tunnel publishes it on the subdomain. `socialhub` is not touched.
+
+## 1. One time: let the VPS read this private repo
+
+```bash
+ssh-keygen -t ed25519 -N "" -f ~/.ssh/rojeywebapp -C rojey-vps
+cat ~/.ssh/rojeywebapp.pub
+```
+GitHub → this repo → **Settings → Deploy keys → Add deploy key**, paste the line, leave
+"Allow write access" **off**. Then:
+
+```bash
+cat >> ~/.ssh/config <<'CFG'
+Host github-rojeyweb
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/rojeywebapp
+  IdentitiesOnly yes
+CFG
+ssh -T github-rojeyweb   # answer "yes"; it says "successfully authenticated"
+```
+
+## 2. Get the code (once per site)
+
+```bash
+sudo mkdir -p /var/www/rojeyweb/arua /var/www/rojeyweb/pos
+sudo chown "$USER":www-data /var/www/rojeyweb/arua /var/www/rojeyweb/pos
+git clone github-rojeyweb:DERRO12/ROJEYWEBAPP.git /var/www/rojeyweb/arua/app
+git clone github-rojeyweb:DERRO12/ROJEYWEBAPP.git /var/www/rojeyweb/pos/app
+```
+
+## 3. Set up each site
+
+```bash
+bash /var/www/rojeyweb/arua/app/deploy/setup-site.sh arua <ARUA-SUBDOMAIN> arua 8090
+bash /var/www/rojeyweb/pos/app/deploy/setup-site.sh  pos  <POS-SUBDOMAIN>  rojey_backup 8091
+```
+Each run ends with `SETUP_SITE_DONE`. It stops with `STOP: ...` before changing anything
+if something is wrong (missing PHP extension, port in use, database missing).
+
+## 4. Publish the subdomains (Cloudflare)
+
+Cloudflare **Zero Trust → Networks → Tunnels →** your tunnel → **Public hostname → Add**:
+
+- `<ARUA-SUBDOMAIN>` → Type **HTTP**, URL **localhost:8090**
+- `<POS-SUBDOMAIN>` → Type **HTTP**, URL **localhost:8091**
+
+## Updating later
+
+Push changes to this repo, then on the VPS:
+```bash
+bash /var/www/rojeyweb/arua/app/deploy/update-site.sh
+```
+(updates both copies; uploaded pictures and logins are kept).
+
+## Notes
+
+- Pictures uploaded on the live website (food photos, logos) are not in git. Copy them into
+  `images/` / `uploads/` of each copy if you want them to show.
+- The VPS runs MySQL 8, the live site MariaDB. `application/config/database.php` sets each
+  connection's `sql_mode` to match the live server, so reports behave the same.
+- `/install`, `/application`, `/system`, `/deploy` and `.sql` files are blocked in nginx.
+- Local XAMPP copies keep working: with no `db.php` next to the folder, the old local
+  defaults (root, no password, database `rojey`) are used.
