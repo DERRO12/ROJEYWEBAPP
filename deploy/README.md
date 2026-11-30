@@ -74,3 +74,12 @@ bash /var/www/rojeyweb/arua/app/deploy/update-site.sh
 - `/install`, `/application`, `/system`, `/deploy` and `.sql` files are blocked in nginx.
 - Local XAMPP copies keep working: with no `db.php` next to the folder, the old local
   defaults (root, no password, database `rojey`) are used.
+
+## Speed-up indexes
+
+`deploy/add-indexes.sql` adds the indexes the dashboard and POS screen need, including covering
+indexes so totals don't read the large `tbl_sales` rows. It only adds what is missing, so it is
+safe to run again (also after re-importing a database):
+
+    sudo mysql --force rojey_backup < /var/www/rojeyweb/pos/app/deploy/add-indexes.sql
+    sudo mysql --force arua < /var/www/rojeyweb/arua/app/deploy/add-indexes.sql
