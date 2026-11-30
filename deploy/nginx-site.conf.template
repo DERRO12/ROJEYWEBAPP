@@ -1,9 +1,10 @@
 # Rojey web copy: __NAME__ (__DOMAIN__)  - written by deploy/setup-site.sh
-# Listens only inside the VPS. The Cloudflare Tunnel public hostname
-# __DOMAIN__ points to http://localhost:__PORT__
+# Listens only inside the VPS. The Cloudflare Tunnel sends __DOMAIN__ to
+# nginx on localhost:80 (picked by name), or to localhost:__PORT__ directly.
 server {
+    listen 127.0.0.1:80;
     listen 127.0.0.1:__PORT__;
-    server_name __DOMAIN__ localhost 127.0.0.1;
+    server_name __DOMAIN__;
 
     root __ROOT__/app;
     index index.php;

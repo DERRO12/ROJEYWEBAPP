@@ -104,6 +104,6 @@ echo "== Test =="
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $DOMAIN" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$PORT/" || true)
 echo "Home page answered HTTP $CODE (200 or 302 is good)"
 echo
-echo "Done. Now in Cloudflare Zero Trust > Networks > Tunnels > your tunnel > Public hostnames,"
+echo "Done. Open https://$DOMAIN in a browser. If Cloudflare shows a 404/502 page, in Zero Trust > Networks > Tunnels > your tunnel > Public hostnames"
 echo "add:  $DOMAIN  ->  Service  HTTP  localhost:$PORT"
 echo "SETUP_SITE_DONE $NAME"
