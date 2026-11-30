@@ -6,6 +6,11 @@
 set -euo pipefail
 BASE=/var/www/rojeyweb
 SITES="${1:-$(ls "$BASE")}"
+# under sudo, use the GitHub key and ssh alias of the user who ran sudo
+if [[ -n "${SUDO_USER:-}" && -z "${GIT_SSH_COMMAND:-}" ]]; then
+  UH=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+  [[ -f "$UH/.ssh/config" ]] && export GIT_SSH_COMMAND="ssh -F $UH/.ssh/config -i $UH/.ssh/rojeywebapp -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$UH/.ssh/known_hosts"
+fi
 for NAME in $SITES; do
   APP=$BASE/$NAME/app
   [[ -d "$APP/.git" ]] || continue
