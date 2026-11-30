@@ -10,6 +10,8 @@ for NAME in $SITES; do
   APP=$BASE/$NAME/app
   [[ -d "$APP/.git" ]] || continue
   echo "== $NAME =="
+  # drop quick fixes made by hand on the server (the same fixes come from git)
+  git -C "$APP" checkout -- application system deploy index.php
   git -C "$APP" pull --ff-only
   bash "$APP/deploy/fix-permissions.sh" "$NAME"
 done
