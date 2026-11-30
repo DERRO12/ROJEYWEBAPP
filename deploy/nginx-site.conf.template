@@ -3,6 +3,7 @@
 # nginx on localhost:80 (picked by name), or to localhost:__PORT__ directly.
 server {
     listen 127.0.0.1:80;
+    listen [::1]:80;
     listen 127.0.0.1:__PORT__;
     server_name __DOMAIN__;
 
