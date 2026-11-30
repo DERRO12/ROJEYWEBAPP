@@ -40,8 +40,9 @@ SOCK=$(ls /run/php/php8.3-fpm.sock 2>/dev/null || ls /run/php/php*-fpm.sock 2>/d
 PHPV=$(basename "$SOCK" | sed -E 's/php([0-9.]+)-fpm.sock/\1/')
 echo "PHP-FPM socket: $SOCK"
 MISSING=""
+MODS="$(php -m 2>/dev/null | tr 'A-Z' 'a-z')"
 for m in mysqli mbstring gd curl zip xml json; do
-  php -m 2>/dev/null | grep -qi "^$m\$" || MISSING="$MISSING php$PHPV-$m"
+  grep -qx "$m" <<<"$MODS" || MISSING="$MISSING php$PHPV-$m"
 done
 MISSING="${MISSING/php$PHPV-mysqli/php$PHPV-mysql}"
 MISSING="${MISSING/php$PHPV-json/}"
