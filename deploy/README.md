@@ -83,3 +83,12 @@ safe to run again (also after re-importing a database):
 
     sudo mysql --force rojey_backup < /var/www/rojeyweb/pos/app/deploy/add-indexes.sql
     sudo mysql --force arua < /var/www/rojeyweb/arua/app/deploy/add-indexes.sql
+
+## Backup login for the Rojey POS exe (direct database sync)
+
+    sudo bash /var/www/rojeyweb/pos/app/deploy/setup-db-sync-user.sh
+
+Creates SSH user `rojeyapp` (tunnel to MySQL only: no shell, no other ports) and MySQL user
+`rojey_backup` (SELECT/INSERT/UPDATE/DELETE on `arua` and `rojey_backup`), then prints the values
+to type into the exe. Passwords stay in `/root/rojey-backup-logins.txt`. Running it again shows the
+same logins; `--reset` makes new passwords.
