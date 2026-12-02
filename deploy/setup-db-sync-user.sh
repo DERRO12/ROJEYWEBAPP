@@ -68,12 +68,13 @@ for D in $DBS; do
     && echo "DB $D: login OK, $N sales" || echo "DB $D: LOGIN FAILED"
 done
 
+SSHPORT=$(sshd -T 2>/dev/null | awk '$1=="port"{print $2; exit}'); SSHPORT=${SSHPORT:-22}
 IP=$(curl -s -4 -m 5 https://api.ipify.org || hostname -I | awk '{print $1}')
 cat <<OUT
 
 Type these into Rojey POS > Settings > Backup server (do not share them in chat):
   SSH host      $IP
-  SSH port      22
+  SSH port      $SSHPORT
   SSH user      rojeyapp
   SSH password  $SSH_PW
   DB host       127.0.0.1
