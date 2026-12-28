@@ -59,7 +59,7 @@ class Backup_setting extends Cl_Controller {
     }
 
     public function index() {
-        $this->page($this->Backup_setting_model->load($this->admin->company_id));
+        $this->page($this->Backup_setting_model->current($this->admin->company_id));
     }
 
     private function page($saved, $typed = null, $problems = array()) {
@@ -73,6 +73,8 @@ class Backup_setting extends Cl_Controller {
         $view['saved'] = $saved;
         $view['problems'] = $problems;
         $view['token'] = $this->token();
+        $view['from_server'] = !empty($saved['from_server']);
+        $view['server_fields'] = Backup_setting_model::$server_fields;
         $view['own_database'] = $this->Backup_setting_model->ownDatabase();
         $data = array('main_content' => $this->load->view('authentication/backup_setting', $view, TRUE));
         $this->load->view('userHome', $data);
@@ -84,14 +86,29 @@ class Backup_setting extends Cl_Controller {
             redirect('Backup_setting');
         }
         $m = $this->Backup_setting_model;
+        $saved = $m->current($this->admin->company_id);
         $settings = $m->merge($this->input->post(NULL, FALSE), $this->admin->company_id);
         $problems = $m->problems($settings);
+        // on the backup server, a new password is changed there first: the page never shows one the server refused
+        $new = array();
+        foreach (Backup_setting_model::$secret as $k) {
+            $new[$k] = $saved['from_server'] && $saved['settings'] && $settings[$k] !== $saved['settings'][$k] ? $settings[$k] : '';
+        }
+        $changed = implode('', $new) !== '';
+        if (!$problems && $changed) {
+            $error = $m->changeServer($new['ssh_password'], $new['db_password']);
+            if ($error !== '') {
+                $problems = array($error);
+            }
+        }
         if ($problems) {
-            $this->page($m->load($this->admin->company_id), $settings, $problems);
+            $this->page($m->current($this->admin->company_id), $settings, $problems);
             return;
         }
         if ($m->save($settings, $this->admin->company_id, $this->admin->full_name)) {
-            $this->session->set_flashdata('exception', 'Backup server saved. Each till picks it up when an admin is signed in on it.');
+            $this->session->set_flashdata('exception', $changed
+                ? 'Password changed on the server and saved. Tills already set up need an admin to sign in on them once to get it; until then their sales wait for the backup.'
+                : 'Backup server saved. Each till picks it up when an admin is signed in on it.');
         } else {
             $this->session->set_flashdata('exception_1', 'Not saved: the database refused it.');
         }
@@ -103,7 +120,7 @@ class Backup_setting extends Cl_Controller {
             $this->json(array('status' => false, 'message' => 'Please reload the page.'), 400);
             return;
         }
-        $saved = $this->Backup_setting_model->load($this->admin->company_id);
+        $saved = $this->Backup_setting_model->current($this->admin->company_id);
         $out = array('status' => true);
         foreach (Backup_setting_model::$secret as $k) {
             $out[$k] = $saved['settings'] ? $saved['settings'][$k] : '';
@@ -116,7 +133,7 @@ class Backup_setting extends Cl_Controller {
             $this->json(array('status' => false, 'message' => 'POST only'), 405);
             return;
         }
-        $saved = $this->Backup_setting_model->load($this->admin->company_id);
+        $saved = $this->Backup_setting_model->current($this->admin->company_id);
         $this->json(array('status' => true, 'configured' => (bool) $saved['settings'], 'settings' => $saved['settings']));
     }
 

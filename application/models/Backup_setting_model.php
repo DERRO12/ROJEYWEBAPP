@@ -30,6 +30,75 @@ class Backup_setting_model extends CI_Model {
 
     public static $secret = array('ssh_password', 'db_password');
 
+    /** on the backup server itself: the command that reads and changes the real logins (deploy/rojey-backup-login) */
+    const SERVER_COMMAND = '/usr/local/sbin/rojey-backup-login';
+
+    /** what the server decides; the database name is always the website's own database */
+    public static $server_fields = array('ssh_host', 'ssh_port', 'ssh_user', 'ssh_password', 'db_host', 'db_port', 'db_name', 'db_user', 'db_password');
+
+    /** true when this website runs on the backup server and may read and change the logins there */
+    public function onServer() {
+        return is_file(self::SERVER_COMMAND) && function_exists('proc_open');
+    }
+
+    /** @return array ok, out, error */
+    private function serverCommand($what, $stdin = '') {
+        // both parts are fixed text; passwords only ever go through stdin
+        $p = proc_open('sudo -n ' . self::SERVER_COMMAND . ' ' . ($what === 'set' ? 'set' : 'get'),
+            array(array('pipe', 'r'), array('pipe', 'w'), array('pipe', 'w')), $pipes);
+        if (!is_resource($p)) {
+            return array('ok' => false, 'out' => '', 'error' => 'could not run the server command');
+        }
+        fwrite($pipes[0], $stdin);
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]);
+        $err = trim(stream_get_contents($pipes[2]));
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        return array('ok' => proc_close($p) === 0, 'out' => $out, 'error' => $err);
+    }
+
+    /** the logins in use on the server right now, or null */
+    public function readServer() {
+        if (!$this->onServer()) {
+            return null;
+        }
+        $r = $this->serverCommand('get');
+        $j = $r['ok'] ? json_decode($r['out'], true) : null;
+        if (!is_array($j)) {
+            return null;
+        }
+        $j['db_name'] = $this->ownDatabase();
+        return array_intersect_key($j, array_flip(self::$server_fields));
+    }
+
+    /** change the passwords on the server itself. @return string '' or what went wrong */
+    public function changeServer($ssh_password, $db_password) {
+        foreach (array('Tunnel password' => $ssh_password, 'Database password' => $db_password) as $label => $p) {
+            if ($p !== '' && !preg_match('/^[A-Za-z0-9]{12,64}$/D', $p)) {
+                return $label . ' must be 12 to 64 letters and digits, nothing else';
+            }
+        }
+        $r = $this->serverCommand('set', $ssh_password . "\n" . $db_password . "\n");
+        return $r['ok'] ? '' : ($r['error'] !== '' ? $r['error'] : 'the server did not accept the change');
+    }
+
+    /** load(), brought up to date with the server when this website runs on it */
+    public function current($company_id) {
+        $saved = $this->load($company_id);
+        $server = $this->readServer();
+        $saved['from_server'] = $server !== null;
+        if ($server === null) {
+            return $saved;
+        }
+        $fresh = array_merge($saved['settings'] ? $saved['settings'] : $this->defaults(), $server);
+        if ($fresh != $saved['settings'] && !$this->problems($fresh) && $this->save($fresh, $company_id, 'the server')) {
+            $saved = $this->load($company_id);
+            $saved['from_server'] = true;
+        }
+        return $saved;
+    }
+
     /** the backup database that belongs to this website, when it can be told from its own database */
     public function ownDatabase() {
         return (string) $this->db->database;
@@ -105,7 +174,7 @@ class Backup_setting_model extends CI_Model {
 
     /** an empty password keeps the saved one */
     public function merge($input, $company_id) {
-        $saved = $this->load($company_id);
+        $saved = $this->current($company_id);
         $base = $saved['settings'] ? $saved['settings'] : $this->defaults();
         $out = array('enabled' => empty($input['enabled']) ? 0 : 1);
         foreach (array_keys(self::$fields) as $k) {
@@ -114,6 +183,12 @@ class Backup_setting_model extends CI_Model {
                 $out[$k] = $v !== '' ? $v : $base[$k];
             } else {
                 $out[$k] = trim($v);
+            }
+        }
+        if ($saved['from_server']) {
+            // these belong to the server: only the passwords can be changed, through changeServer()
+            foreach (array_diff(self::$server_fields, self::$secret) as $k) {
+                $out[$k] = $base[$k];
             }
         }
         return $out;

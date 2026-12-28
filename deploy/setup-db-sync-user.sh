@@ -7,7 +7,8 @@
 #   - Linux user rojeyapp: SSH tunnel to MySQL only (no shell, no other forwarding)
 #   - MySQL user rojey_backup (@127.0.0.1 and @localhost): SELECT/INSERT/UPDATE/DELETE on arua and rojey_backup
 #   - on each website copy in /var/www/rojeyweb: the same logins in Setting > Backup Server, each site with
-#     its own database. Tills take them from there when an admin is signed in on the till.
+#     its own database. From then on that page reads the logins from this server by itself and can change
+#     them here (through /usr/local/sbin/rojey-backup-login). Tills take them from there when an admin is signed in on the till.
 # Passwords are kept in /root/rojey-backup-logins.txt (root only), never in git.
 set -eu
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
@@ -19,8 +20,8 @@ case "$MODE" in ""|--reset|--set) ;; *) echo "unknown option $MODE"; exit 1;; es
 RESET=0; [ "$MODE" = "--reset" ] && RESET=1
 newpw(){ openssl rand -base64 30 | tr -dc 'A-Za-z0-9' | head -c 24; }
 
-SSH_PW=""; DB_PW=""
-if [ -f "$CRED" ] && [ $RESET = 0 ]; then . "$CRED"; fi
+SSH_PW=""; DB_PW=""; SSH_HOST=""
+if [ -f "$CRED" ] && [ $RESET = 0 ]; then . "$CRED"; elif [ -f "$CRED" ]; then SSH_HOST=$(sed -n 's/^SSH_HOST=//p' "$CRED"); fi
 NEW=0
 askpw(){ # askpw "Tunnel password" CURRENT: prints the typed password, or the current one when left empty
   local P=""
@@ -38,7 +39,7 @@ fi
 [ -n "$SSH_PW" ] || { SSH_PW=$(newpw); NEW=1; }
 [ -n "$DB_PW" ] || { DB_PW=$(newpw); NEW=1; }
 umask 077
-printf 'SSH_PW=%s\nDB_PW=%s\n' "$SSH_PW" "$DB_PW" > "$CRED"
+printf 'SSH_PW=%s\nDB_PW=%s\nSSH_HOST=%s\n' "$SSH_PW" "$DB_PW" "$SSH_HOST" > "$CRED"
 
 # 1. Linux tunnel user
 id rojeyapp >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin rojeyapp
@@ -88,7 +89,17 @@ for D in $DBS; do
 done
 
 SSHPORT=$(sshd -T 2>/dev/null | awk '$1=="port"{print $2; exit}'); SSHPORT=${SSHPORT:-22}
-IP=$(curl -s -4 -m 5 https://api.ipify.org || hostname -I | awk '{print $1}')
+IP=$(curl -sf -4 -m 5 https://api.ipify.org || true)
+[[ "$IP" =~ ^[0-9.]+$ ]] || IP="$SSH_HOST"
+[ -n "$IP" ] || IP=$(hostname -I | awk '{print $1}')
+printf 'SSH_PW=%s\nDB_PW=%s\nSSH_HOST=%s\n' "$SSH_PW" "$DB_PW" "$IP" > "$CRED"
+
+# Let the websites' Backup Server page read and change these two passwords, and do nothing else as root
+install -o root -g root -m 755 "$(dirname "$(readlink -f "$0")")/rojey-backup-login" /usr/local/sbin/rojey-backup-login
+SUDOERS=/etc/sudoers.d/rojey-backup-login
+echo 'www-data ALL=(root) NOPASSWD: /usr/local/sbin/rojey-backup-login get, /usr/local/sbin/rojey-backup-login set' > "$SUDOERS.tmp"
+chmod 440 "$SUDOERS.tmp"
+if visudo -cqf "$SUDOERS.tmp"; then mv "$SUDOERS.tmp" "$SUDOERS"; else rm -f "$SUDOERS.tmp"; echo "could not give the websites access to the logins (sudoers)"; fi
 
 # 5. Fill in Setting > Backup Server on each website copy, each with its own database
 for ROOT in "$BASE"/*/; do

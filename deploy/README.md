@@ -94,6 +94,11 @@ Creates SSH user `rojeyapp` (tunnel to MySQL only: no shell, no other ports) and
 Passwords stay in `/root/rojey-backup-logins.txt`. Running it again keeps the same logins;
 `--reset` makes new passwords and `--set` asks you for your own.
 
+After this one run, **Setting > Backup Server** on these websites reads the logins from the server by itself,
+and a password changed there is changed on the server too, for every site. For that the script installs
+`/usr/local/sbin/rojey-backup-login` and one sudo rule: the web server may run only its `get` and `set`, which
+reach only the two backup passwords.
+
 **Setting > Backup Server** (role Admin only) shows, copies and changes these values. The desktop app takes
 them from the website it is signed in to, when an admin is signed in on the till. They are stored encrypted
 in `tbl_backup_settings` with a key made from that site's own database password, so they must be typed again

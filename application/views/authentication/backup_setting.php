@@ -16,6 +16,7 @@
 <style>
     #backup_setting .bk-row { display: flex; gap: 6px; }
     #backup_setting .bk-row .form-control { flex: 1 1 auto; width: auto; min-width: 0; }
+    #backup_setting .form-control[readonly] { background: #f1f1f4; }
     #backup_setting .bk-btn { flex: 0 0 auto; margin: 0; }
 </style>
 <section class="main-content-wrapper" id="backup_setting">
@@ -40,7 +41,7 @@
                                         <input type="password" class="form-control" id="bk_<?php echo $k ?>" name="<?php echo $k ?>" maxlength="200" autocomplete="new-password" data-secret="<?php echo $k ?>" placeholder="<?php echo $has[$k] ? '(saved, leave empty to keep)' : 'not set yet' ?>">
                                         <button type="button" class="btn btn-primary bk-btn" data-show="<?php echo $k ?>">Show</button>
                                     <?php else: ?>
-                                        <input type="text" class="form-control" id="bk_<?php echo $k ?>" name="<?php echo $k ?>" value="<?php echo escape_output($s[$k]) ?>" maxlength="250">
+                                        <input type="text" class="form-control" id="bk_<?php echo $k ?>" name="<?php echo $k ?>" value="<?php echo escape_output($s[$k]) ?>" maxlength="250" <?php echo $from_server && in_array($k, $server_fields, true) ? 'readonly' : '' ?>>
                                     <?php endif; ?>
                                     <button type="button" class="btn btn-primary bk-btn" data-copy="<?php echo $k ?>">Copy</button>
                                 </div>
@@ -51,7 +52,11 @@
                 <?php if ($saved['updated_at']): ?>
                     <p class="text-muted">Last saved <?php echo escape_output($saved['updated_at']) ?> by <?php echo escape_output($saved['updated_by']) ?>.</p>
                 <?php endif; ?>
-                <p class="text-muted">Changing a password here does not change it on the server. To change it in both places, run <code>setup-db-sync-user.sh --set</code> on the server and type the new passwords (or <code>--reset</code> to have them made for you): it fills in this page too.</p>
+                <?php if ($from_server): ?>
+                    <p class="text-muted">Read from the server just now. To change a password, type the new one (12 to 64 letters and digits) and press Save: it is changed on the server for every website and till. After that, an admin must sign in once on each till.</p>
+                <?php else: ?>
+                    <p class="text-muted">This website does not run on the backup server, so it cannot read or change the passwords there. Copy them from the Backup Server page of a website on that server and save them here.</p>
+                <?php endif; ?>
             </div>
             <div class="box-footer">
                 <button type="submit" class="btn btn-primary">Save</button>
