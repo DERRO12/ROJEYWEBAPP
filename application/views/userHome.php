@@ -511,6 +511,10 @@
                                 <li data-access="update-6" class="menu_assign_class" data-menu__cid="irp_32"><a class="child-menu" href="<?php echo base_url()?>setting/index">
                                         <?php echo lang('Settings'); ?></a></li>
                                  
+                                <?php if ($this->session->userdata('role') == "Admin"): ?>
+                                <li data-access="" class="" data-menu__cid="irp_32"><a class="child-menu" href="<?php echo base_url(); ?>Backup_setting">
+                                        Backup Server</a></li>
+                                <?php endif; ?>
                                 <li data-access="" class="" data-menu__cid="irp_32"><a class="child-menu" href="<?php echo base_url(); ?>WhiteLabel">
                                         <?php echo lang('WhiteLabel'); ?></a></li>
                                 
