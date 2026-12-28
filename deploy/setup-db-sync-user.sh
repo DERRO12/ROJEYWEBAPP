@@ -21,7 +21,10 @@ RESET=0; [ "$MODE" = "--reset" ] && RESET=1
 newpw(){ openssl rand -base64 30 | tr -dc 'A-Za-z0-9' | head -c 24; }
 
 SSH_PW=""; DB_PW=""; SSH_HOST=""
-if [ -f "$CRED" ] && [ $RESET = 0 ]; then . "$CRED"; elif [ -f "$CRED" ]; then SSH_HOST=$(sed -n 's/^SSH_HOST=//p' "$CRED"); fi
+# The port tills use from outside. sshd itself can report 22 here, which is closed from the internet, so it is
+# not looked up. If the port ever changes, change the SSH_PORT line in $CRED and run this script again.
+SSH_PORT=10087
+if [ -f "$CRED" ] && [ $RESET = 0 ]; then . "$CRED"; elif [ -f "$CRED" ]; then eval "$(grep -E '^SSH_(HOST|PORT)=[0-9.]+$' "$CRED")"; fi
 NEW=0
 askpw(){ # askpw "Tunnel password" CURRENT: prints the typed password, or the current one when left empty
   local P=""
@@ -39,7 +42,7 @@ fi
 [ -n "$SSH_PW" ] || { SSH_PW=$(newpw); NEW=1; }
 [ -n "$DB_PW" ] || { DB_PW=$(newpw); NEW=1; }
 umask 077
-printf 'SSH_PW=%s\nDB_PW=%s\nSSH_HOST=%s\n' "$SSH_PW" "$DB_PW" "$SSH_HOST" > "$CRED"
+printf 'SSH_PW=%s\nDB_PW=%s\nSSH_HOST=%s\nSSH_PORT=%s\n' "$SSH_PW" "$DB_PW" "$SSH_HOST" "$SSH_PORT" > "$CRED"
 
 # 1. Linux tunnel user
 id rojeyapp >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin rojeyapp
@@ -88,11 +91,10 @@ for D in $DBS; do
     && echo "DB $D: login OK, $N sales" || echo "DB $D: LOGIN FAILED"
 done
 
-SSHPORT=$(sshd -T 2>/dev/null | awk '$1=="port"{print $2; exit}'); SSHPORT=${SSHPORT:-22}
 IP=$(curl -sf -4 -m 5 https://api.ipify.org || true)
 [[ "$IP" =~ ^[0-9.]+$ ]] || IP="$SSH_HOST"
 [ -n "$IP" ] || IP=$(hostname -I | awk '{print $1}')
-printf 'SSH_PW=%s\nDB_PW=%s\nSSH_HOST=%s\n' "$SSH_PW" "$DB_PW" "$IP" > "$CRED"
+printf 'SSH_PW=%s\nDB_PW=%s\nSSH_HOST=%s\nSSH_PORT=%s\n' "$SSH_PW" "$DB_PW" "$IP" "$SSH_PORT" > "$CRED"
 
 # Let the websites' Backup Server page read and change these two passwords, and do nothing else as root
 install -o root -g root -m 755 "$(dirname "$(readlink -f "$0")")/rojey-backup-login" /usr/local/sbin/rojey-backup-login
@@ -111,7 +113,7 @@ for ROOT in "$BASE"/*/; do
   case " $DBS " in *" $D "*) ;; *) echo "Website $SITE: uses database $D, skipped"; continue;; esac
   # passwords go through stdin, so they never show in the process list
   if printf '{"enabled":1,"ssh_host":"%s","ssh_port":"%s","ssh_user":"rojeyapp","ssh_password":"%s","db_host":"127.0.0.1","db_port":"3306","db_name":"%s","db_user":"rojey_backup","db_password":"%s"}' \
-      "$IP" "$SSHPORT" "$SSH_PW" "$D" "$DB_PW" \
+      "$IP" "$SSH_PORT" "$SSH_PW" "$D" "$DB_PW" \
       | (cd "$APP" && runuser -u www-data -- env HTTP_HOST=localhost php index.php Backup_setting import) | grep -q BACKUP_SETTING_SAVED; then
     echo "Website $SITE: Backup Server page filled in (database $D)"
   else
@@ -124,7 +126,7 @@ cat <<OUT
 These are in Setting > Backup Server on each website above, where the tills find them.
 For any other website, type them there (do not share them in chat):
   SSH host      $IP
-  SSH port      $SSHPORT
+  SSH port      $SSH_PORT
   SSH user      rojeyapp
   SSH password  $SSH_PW
   DB host       127.0.0.1
