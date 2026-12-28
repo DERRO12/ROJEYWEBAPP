@@ -12,7 +12,7 @@ umask 077
 CRED=/root/rojey-backup-logins.txt
 [ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
 exec 9>/run/rojey-backup-login.lock; flock -w 20 9 || { echo "busy, try again" >&2; exit 1; }
-SSH_PW=""; DB_PW=""; SSH_HOST=""
+SSH_PW=""; DB_PW=""; SSH_HOST=""; SSH_PORT=10087
 [ -f "$CRED" ] && . "$CRED"
 [ -n "$SSH_PW" ] && [ -n "$DB_PW" ] || { echo "run setup-db-sync-user.sh first" >&2; exit 1; }
 
@@ -23,9 +23,8 @@ apply(){ # apply TUNNEL_PASSWORD DATABASE_PASSWORD (through stdin, so neither sh
 
 case "${1:-}" in
   get)
-    PORT=$(sshd -T 2>/dev/null | awk '$1=="port" && !p{p=$2} END{print p}' || true)
     printf '{"ssh_host":"%s","ssh_port":"%s","ssh_user":"rojeyapp","ssh_password":"%s","db_host":"127.0.0.1","db_port":"3306","db_user":"rojey_backup","db_password":"%s"}\n' \
-      "$SSH_HOST" "${PORT:-22}" "$SSH_PW" "$DB_PW"
+      "$SSH_HOST" "$SSH_PORT" "$SSH_PW" "$DB_PW"
     ;;
   set)
     NEW_SSH=""; NEW_DB=""
@@ -39,7 +38,7 @@ case "${1:-}" in
       apply "$SSH_PW" "$DB_PW" >/dev/null 2>&1 || true
       echo "the server refused the change, the old passwords are still in use" >&2; exit 1
     fi
-    printf 'SSH_PW=%s\nDB_PW=%s\nSSH_HOST=%s\n' "$NEW_SSH" "$NEW_DB" "$SSH_HOST" > "$CRED.new" && mv "$CRED.new" "$CRED"
+    printf 'SSH_PW=%s\nDB_PW=%s\nSSH_HOST=%s\nSSH_PORT=%s\n' "$NEW_SSH" "$NEW_DB" "$SSH_HOST" "$SSH_PORT" > "$CRED.new" && mv "$CRED.new" "$CRED"
     echo OK
     ;;
   *) echo "usage: rojey-backup-login get|set" >&2; exit 1;;
