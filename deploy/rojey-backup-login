@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Lets the website's Setting > Backup Server page read and change the backup logins on this server.
+# Installed by setup-db-sync-user.sh as /usr/local/sbin/rojey-backup-login (owner root). The website may run
+# exactly these two commands through sudo, and nothing else:
+#   rojey-backup-login get    prints the logins as JSON
+#   rojey-backup-login set    reads two lines, the tunnel password and the database password (an empty line
+#                             keeps the current one), and changes them for the users rojeyapp (SSH tunnel to
+#                             MySQL only) and rojey_backup (MySQL)
+set -euo pipefail
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+CRED=/root/rojey-backup-logins.txt
+[ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
+exec 9>/run/rojey-backup-login.lock; flock -w 20 9 || { echo "busy, try again" >&2; exit 1; }
+SSH_PW=""; DB_PW=""; SSH_HOST=""
+[ -f "$CRED" ] && . "$CRED"
+[ -n "$SSH_PW" ] && [ -n "$DB_PW" ] || { echo "run setup-db-sync-user.sh first" >&2; exit 1; }
+
+apply(){ # apply TUNNEL_PASSWORD DATABASE_PASSWORD (through stdin, so neither shows in the process list)
+  printf 'rojeyapp:%s\n' "$1" | chpasswd || return 1
+  printf "ALTER USER 'rojey_backup'@'127.0.0.1' IDENTIFIED BY '%s'; ALTER USER 'rojey_backup'@'localhost' IDENTIFIED BY '%s';\n" "$2" "$2" | mysql || return 1
+}
+
+case "${1:-}" in
+  get)
+    PORT=$(sshd -T 2>/dev/null | awk '$1=="port" && !p{p=$2} END{print p}' || true)
+    printf '{"ssh_host":"%s","ssh_port":"%s","ssh_user":"rojeyapp","ssh_password":"%s","db_host":"127.0.0.1","db_port":"3306","db_user":"rojey_backup","db_password":"%s"}\n' \
+      "$SSH_HOST" "${PORT:-22}" "$SSH_PW" "$DB_PW"
+    ;;
+  set)
+    NEW_SSH=""; NEW_DB=""
+    IFS= read -r NEW_SSH || true
+    IFS= read -r NEW_DB || true
+    for P in "$NEW_SSH" "$NEW_DB"; do
+      [[ -z "$P" || "$P" =~ ^[A-Za-z0-9]{12,64}$ ]] || { echo "use 12 to 64 letters and digits" >&2; exit 2; }
+    done
+    NEW_SSH=${NEW_SSH:-$SSH_PW}; NEW_DB=${NEW_DB:-$DB_PW}
+    if ! apply "$NEW_SSH" "$NEW_DB" >/dev/null 2>&1; then
+      apply "$SSH_PW" "$DB_PW" >/dev/null 2>&1 || true
+      echo "the server refused the change, the old passwords are still in use" >&2; exit 1
+    fi
+    printf 'SSH_PW=%s\nDB_PW=%s\nSSH_HOST=%s\n' "$NEW_SSH" "$NEW_DB" "$SSH_HOST" > "$CRED.new" && mv "$CRED.new" "$CRED"
+    echo OK
+    ;;
+  *) echo "usage: rojey-backup-login get|set" >&2; exit 1;;
+esac

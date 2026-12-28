@@ -89,6 +89,19 @@ safe to run again (also after re-importing a database):
     sudo bash /var/www/rojeyweb/pos/app/deploy/setup-db-sync-user.sh
 
 Creates SSH user `rojeyapp` (tunnel to MySQL only: no shell, no other ports) and MySQL user
-`rojey_backup` (SELECT/INSERT/UPDATE/DELETE on `arua` and `rojey_backup`), then prints the values
-to type into the exe. Passwords stay in `/root/rojey-backup-logins.txt`. Running it again shows the
-same logins; `--reset` makes new passwords.
+`rojey_backup` (SELECT/INSERT/UPDATE/DELETE on `arua` and `rojey_backup`). It then fills in
+**Setting > Backup Server** on each website copy here, each with its own database, and prints the values.
+Passwords stay in `/root/rojey-backup-logins.txt`. Running it again keeps the same logins;
+`--reset` makes new passwords and `--set` asks you for your own.
+
+After this one run, **Setting > Backup Server** on these websites reads the logins from the server by itself,
+and a password changed there is changed on the server too, for every site. For that the script installs
+`/usr/local/sbin/rojey-backup-login` and one sudo rule: the web server may run only its `get` and `set`, which
+reach only the two backup passwords.
+
+**Setting > Backup Server** (role Admin only) shows, copies and changes these values. The desktop app takes
+them from the website it is signed in to, when an admin is signed in on the till. They are stored encrypted
+in `tbl_backup_settings` with a key made from that site's own database password, so they must be typed again
+(or this script run again) if that password changes.
+
+A website outside this server (the live one) needs the new code too; then type the values into its page once.
