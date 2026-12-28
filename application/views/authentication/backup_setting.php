@@ -13,16 +13,15 @@
     <section class="alert-wrapper"><div class="alert alert-danger"><div class="alert-body"><p>The saved login can no longer be read, because this website's own database password changed. Type it again, or run the setup script on the server.</p></div></div></section>
 <?php endif; ?>
 
-<section class="content-header">
-    <h3 class="top-left-header">Backup Server</h3>
-</section>
-
 <style>
     #backup_setting .bk-row { display: flex; gap: 6px; }
     #backup_setting .bk-row .form-control { flex: 1 1 auto; width: auto; min-width: 0; }
     #backup_setting .bk-btn { flex: 0 0 auto; margin: 0; }
 </style>
 <section class="main-content-wrapper" id="backup_setting">
+    <section class="content-header">
+        <h3 class="top-left-header">Backup Server</h3>
+    </section>
     <div class="table-box">
         <form action="<?php echo base_url() ?>Backup_setting/save" method="post" autocomplete="off">
             <input type="hidden" name="token" value="<?php echo escape_output($token) ?>">
